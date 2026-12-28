@@ -1,0 +1,78 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "Sources/**"
+      - "scripts/**"
+      - "project.yml"
+      - ".github/workflows/ios.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer || sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)/Contents/Developer"
+          xcodebuild -version
+
+      - name: Generate app icon
+        run: python3 scripts/make_icon.py
+
+      - name: Install XcodeGen (pinned binary)
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" "https://github.com/yonaskolb/XcodeGen/releases/download/2.45.4/xcodegen.zip"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen"
+          BINARY="$(find "$RUNNER_TEMP/xcodegen" -type f -name xcodegen -perm -u+x | head -n 1)"
+          test -n "$BINARY"
+          echo "$(dirname "$BINARY")" >> "$GITHUB_PATH"
+          "$BINARY" --version
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build iOS app (unsigned)
+        run: |
+          xcodebuild \
+            -project MobileGestalt.xcodeproj \
+            -scheme MobileGestalt \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/MobileGestalt.app"
+          test -d "$APP_PATH" || { echo "Built app not found: $APP_PATH"; exit 1; }
+          ls "$APP_PATH"
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          /usr/bin/zip -qry MobileGestalt-unsigned.ipa Payload
+          test -s MobileGestalt-unsigned.ipa
+          ls -lh MobileGestalt-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MobileGestalt-IPA
+          path: MobileGestalt-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
