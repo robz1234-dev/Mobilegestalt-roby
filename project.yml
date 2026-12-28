@@ -9,17 +9,30 @@ settings:
     TARGETED_DEVICE_FAMILY: "1"
     PRODUCT_BUNDLE_IDENTIFIER: dev.robz1234.mobilegestalt
     MARKETING_VERSION: "2.0"
-    CURRENT_PROJECT_VERSION: "1"
-    INFOPLIST_KEY_CFBundleDisplayName: MobileGestalt
-    INFOPLIST_KEY_UILaunchScreen_Generation: YES
+    CURRENT_PROJECT_VERSION: "2"
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
 targets:
   MobileGestalt:
     type: application
     platform: iOS
+    info:
+      path: Info.plist
     sources:
       - path: Sources
+    preBuildScripts:
+      - name: Générer l'icône MobileGestalt
+        script: |
+          python3 "${SRCROOT}/scripts/make_icon.py" "${SRCROOT}/AppIcon1024.png"
+          mkdir -p "${SRCROOT}/Sources/Assets.xcassets/AppIcon.appiconset"
+          cp "${SRCROOT}/AppIcon1024.png" "${SRCROOT}/Sources/Assets.xcassets/AppIcon.appiconset/AppIcon1024.png"
+          ls -lh "${SRCROOT}/AppIcon1024.png"
+    postBuildScripts:
+      - name: Copier l'icône MobileGestalt dans l'app
+        script: |
+          cp "${SRCROOT}/AppIcon1024.png" "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/AppIcon1024.png"
+          ls -lh "${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/AppIcon1024.png"
     settings:
       base:
         PRODUCT_NAME: MobileGestalt
-        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Info.plist
+        GENERATE_INFOPLIST_FILE: NO

@@ -2,11 +2,20 @@
 """Generate AppIcon1024.png (1024x1024, no alpha) with only the stdlib.
 
 Draws a purple-pink gradient, a black Dynamic Island pill at the top and
-three white slider rows. Run before `xcodegen generate` in CI; the PNG is
-generated at build time so no binary needs to live in the repository.
+three white slider rows. The PNG is generated at build time so no binary
+needs to live in the repository.
+
+Usage:
+    python3 scripts/make_icon.py [output_path]
+
+Without an argument it writes into the asset catalog appiconset (legacy
+behaviour). The Xcode pre-build script passes "${SRCROOT}/AppIcon1024.png"
+so the post-build script can copy that exact file into the .app bundle,
+next to the CFBundleIcons entry declared in Info.plist.
 """
 import os
 import struct
+import sys
 import zlib
 
 SIZE = 1024
@@ -54,12 +63,15 @@ def pixel(x, y):
 
 
 def main():
-    out_dir = os.path.join(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-        "Sources", "Assets.xcassets", "AppIcon.appiconset",
-    )
-    os.makedirs(out_dir, exist_ok=True)
-    out_path = os.path.join(out_dir, "AppIcon1024.png")
+    if len(sys.argv) > 1:
+        out_path = sys.argv[1]
+    else:
+        out_dir = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            "Sources", "Assets.xcassets", "AppIcon.appiconset",
+        )
+        out_path = os.path.join(out_dir, "AppIcon1024.png")
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
 
     raw = bytearray()
     for y in range(SIZE):
@@ -72,6 +84,7 @@ def main():
         return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
 
     png = b"\x89PNG\r\n\x1a\n"
+    # Colour type 2 = truecolour RGB, i.e. no alpha channel.
     png += chunk(b"IHDR", struct.pack(">IIBBBBB", SIZE, SIZE, 8, 2, 0, 0, 0))
     png += chunk(b"IDAT", zlib.compress(bytes(raw), 9))
     png += chunk(b"IEND", b"")
